@@ -501,7 +501,7 @@ function App() {
     );
   return (
     <>
-      <Header key={hash} p={p} show={show} />
+      <Header key={`header-${hash}`} p={p} show={show} />
       {!p ? (
         <>
           <Hero />
