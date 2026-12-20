@@ -1,0 +1,192 @@
+import { jwtVerify, createRemoteJWKSet } from "jose";
+import { z } from "zod";
+const line = z.string().trim().min(1).max(180);
+const body = z.string().trim().min(1).max(40000);
+const image = z.union([
+  z.number().int().min(0).max(51),
+  z.string().regex(/^\/api\/media\/[a-f0-9-]{36}$/),
+]);
+const index = z.number().int().nonnegative();
+const schema = z
+  .object({
+    brand: line,
+    headline: line,
+    accent: line,
+    intro: body,
+    about: body,
+    slides: z.array(z.tuple([image, line, index])).length(4),
+    photos: z.array(z.tuple([line, image, line])).min(1),
+    topics: z
+      .array(
+        z.tuple([
+          line,
+          image,
+          line,
+          image,
+          line,
+          image,
+          body,
+          body,
+          body,
+          body,
+        ]),
+      )
+      .min(1),
+    posts: z.array(
+      z.tuple([
+        index,
+        line,
+        line,
+        image,
+        body,
+        z.boolean(),
+        index,
+        z.boolean(),
+      ]),
+    ),
+    featured: z.array(index).length(3),
+  })
+  .refine(
+    (d) =>
+      [
+        ...d.slides.map((s) => s[2]),
+        ...d.posts.map((p) => p[0]),
+        ...d.featured,
+      ].every((n) => n < d.topics.length) &&
+      new Set(d.posts.map((p) => p[6])).size === d.posts.length,
+  );
+let keys, issuer;
+async function authorized(env, r) {
+  if (env.ACCESS_AUD && env.ACCESS_TEAM) {
+    const iss = "https://" + env.ACCESS_TEAM + ".cloudflareaccess.com";
+    const token =
+      r.headers.get("Cf-Access-Jwt-Assertion") ||
+      r.headers.get("Cookie")?.match(/(?:^|; *)CF_Authorization=([^;]+)/)?.[1];
+    if (!token) return false;
+    if (issuer !== iss) {
+      keys = createRemoteJWKSet(new URL(iss + "/cdn-cgi/access/certs"));
+      issuer = iss;
+    }
+    try {
+      const { payload } = await jwtVerify(token, keys, {
+        issuer: iss,
+        audience: env.ACCESS_AUD,
+        algorithms: ["RS256"],
+        requiredClaims: ["exp", "email"],
+      });
+      return payload.email.toLowerCase() === env.ADMIN_EMAIL?.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+  if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 32) return false;
+  const hash = (s) =>
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return crypto.subtle.timingSafeEqual(
+    await hash(r.headers.get("Authorization") || ""),
+    await hash("Bearer " + env.ADMIN_KEY),
+  );
+}
+const reply = (data, status = 200) =>
+  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+export async function onRequest({ request: r, env }) {
+  const u = new URL(r.url),
+    path = u.pathname.slice(5),
+    get = r.method === "GET";
+  const error = (error, status = 400) => reply({ error }, status);
+  if (get && /^media\/[a-f0-9-]{36}$/.test(path)) {
+    const file = await env.MEDIA?.get(path);
+    return file
+      ? new Response(file.body, {
+          headers: {
+            "Content-Type": "image/webp",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "public,max-age=86400",
+          },
+        })
+      : error("Missing photo", 404);
+  }
+  const pub = get && path === "content";
+  if (!pub) {
+    if (!["admin", "upload"].includes(path))
+      return error("Unknown endpoint", 404);
+    if (
+      !env.DB ||
+      !(
+        env.ADMIN_KEY?.length >= 32 ||
+        (env.ACCESS_TEAM && env.ACCESS_AUD && env.ADMIN_EMAIL)
+      )
+    )
+      return error("Setup required", 503);
+    if (!(await authorized(env, r))) return error("Sign in required", 401);
+    if (!get && r.headers.get("Origin") !== u.origin)
+      return error("Invalid origin", 403);
+  }
+  if (path === "upload") {
+    if (!env.MEDIA) return error("Connect the MEDIA bucket to upload images.");
+    if (
+      r.method !== "POST" ||
+      r.headers.get("Content-Type") !== "image/webp" ||
+      Number(r.headers.get("content-length")) > 5000000
+    )
+      return error("Use WebP under 5 MB");
+    const buf = await r.arrayBuffer(),
+      s = new TextDecoder().decode(buf.slice(0, 12));
+    if (
+      buf.byteLength > 5000000 ||
+      !s.startsWith("RIFF") ||
+      !s.endsWith("WEBP")
+    )
+      return error("Invalid image");
+    const key = "media/" + crypto.randomUUID();
+    await env.MEDIA.put(key, buf);
+    return reply({ url: "/api/" + key });
+  }
+  if (!env.DB) return reply(null);
+  const db = env.DB;
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS site (id INTEGER PRIMARY KEY, version INTEGER, data TEXT, activity TEXT)",
+    )
+    .run();
+  const row = await db.prepare("SELECT * FROM site WHERE id=1").first();
+  const version = row?.version || 0,
+    activity = JSON.parse(row?.activity || "[]");
+  if (get) {
+    const data = row ? JSON.parse(row.data) : null;
+    if (pub) {
+      if (data) data.posts = data.posts.filter((p) => p[5]);
+      return reply(data);
+    }
+    return reply({ data, version, activity, access: !!env.ACCESS_AUD });
+  }
+  if (r.method !== "PUT" || Number(r.headers.get("content-length")) > 1500000)
+    return error("Invalid request or content too large");
+  const input = await r.json().catch(() => null);
+  const parsed = schema.safeParse(input?.data);
+  if (!parsed.success)
+    return error(
+      "Complete all fields. Titles and captions must be under 181 characters.",
+    );
+  if (input.version !== version)
+    return error("Another editor saved changes. Reload before editing.", 409);
+  activity.unshift({
+    at: Date.now(),
+    action: String(input.action || "Updated site").slice(0, 150),
+  });
+  activity.splice(20);
+  const result = await db
+    .prepare(
+      "INSERT INTO site VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,data=excluded.data,activity=excluded.activity WHERE site.version=?",
+    )
+    .bind(
+      version + 1,
+      JSON.stringify(parsed.data),
+      JSON.stringify(activity),
+      version,
+    )
+    .run();
+  return result.meta.changes
+    ? reply({ version: version + 1, activity, data: parsed.data })
+    : error("Reload to get the latest version.", 409);
+}

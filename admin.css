@@ -1,0 +1,265 @@
+.studio {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: #f1f4ee;
+}
+.studio button,
+.rail strong,
+.rail a,
+.studio .tools,
+.chooser {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.studio button,
+.rail a {
+  background: var(--dark);
+  color: white;
+  border-radius: 12px;
+  padding: 13px 18px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.studio button:disabled {
+  opacity: 0.5;
+}
+.rail {
+  background: var(--dark);
+  padding: 32px 19px;
+}
+.rail strong {
+  color: white;
+  font-size: 21px;
+  letter-spacing: -1px;
+  margin: 0 10px 48px;
+}
+.rail strong svg,
+.gate svg {
+  color: #81ba46;
+}
+.rail button {
+  width: 100%;
+  margin-bottom: 5px;
+}
+.rail .chosen,
+.rail button:hover {
+  background: var(--lime);
+  color: var(--dark);
+}
+.rail a {
+  border-top: 1px solid #ffffff38;
+  border-radius: 0;
+  margin-top: 48px;
+}
+.desk {
+  padding: 54px 5vw;
+  max-width: 1350px;
+  width: 100%;
+  margin: auto;
+  margin-top: 0;
+}
+.studio h2 {
+  font-size: 46px;
+}
+.studio h3 {
+  margin: 32px 0 16px;
+}
+.studio p {
+  font-size: 15px;
+}
+.panel,
+.gate form,
+.records,
+.metrics button {
+  padding: 26px;
+  background: white;
+  border: 1px solid #dee6da;
+  border-radius: 20px;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.metrics button {
+  display: block;
+  text-align: left;
+  color: inherit;
+  padding: 0 0 20px;
+  overflow: hidden;
+  text-indent: 18px;
+  margin: 0;
+}
+.metrics img {
+  display: block;
+  width: 100%;
+  height: 105px;
+  object-fit: cover;
+}
+.metrics strong {
+  display: block;
+  font-size: 36px;
+  margin-top: 12px;
+}
+.studio .notice,
+.studio .soft {
+  background: #dfedcf;
+  color: var(--dark);
+  padding: 14px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+.studio .danger {
+  background: #96392b;
+}
+.studio input:not([type="checkbox"]),
+.studio textarea,
+.studio select {
+  display: block;
+  width: 100%;
+  font: 500 16px Manrope;
+  background: #fafbf8;
+  border: 1px solid #ccd6c6;
+  padding: 12px;
+  border-radius: 10px;
+  margin-top: 6px;
+  color: inherit;
+}
+.studio label {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  margin: 18px 0;
+}
+.studio fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.studio .tools {
+  flex-wrap: wrap;
+}
+.studio .tools > * {
+  margin: 0 !important;
+}
+.studio .tools input {
+  flex: 1;
+  min-width: 130px;
+}
+.records {
+  padding: 0;
+  overflow: hidden;
+}
+.records button {
+  width: 100%;
+  background: white;
+  color: inherit;
+  border-bottom: 1px solid #eee;
+  text-align: left;
+  border-radius: 0;
+}
+.records button:hover {
+  background: #edf4e4;
+}
+.records button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.records img {
+  width: 68px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+.records sup {
+  font-size: 12px;
+  color: #457341;
+  max-width: 24%;
+}
+.chooser img {
+  width: 30%;
+  aspect-ratio: 1.4;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.chooser > div {
+  flex: 1;
+  min-width: 0;
+}
+.proof img {
+  width: 100%;
+  max-height: 380px;
+  object-fit: cover;
+}
+.proof p {
+  white-space: pre-line;
+}
+.gate {
+  display: grid;
+  place-items: center;
+  grid-template-columns: 100%;
+  background:
+    linear-gradient(#062c21a8, #062c21db),
+    url(/0.webp) center/cover;
+}
+.gate form {
+  width: min(92%, 440px);
+  padding: 36px;
+}
+.gate h2 {
+  font-size: 36px;
+  margin-bottom: 12px;
+}
+.gate button {
+  width: 100%;
+  justify-content: center;
+  margin: 12px 0;
+}
+@media (max-width: 900px) {
+  .studio {
+    display: block;
+  }
+  .rail {
+    display: flex;
+    overflow: auto;
+    white-space: nowrap;
+    padding: 10px;
+  }
+  .rail strong {
+    display: none;
+  }
+  .rail a,
+  .rail button {
+    margin: 0;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .desk {
+    padding: 30px 4vw;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .studio.gate {
+    display: grid;
+  }
+  .chooser {
+    display: block;
+  }
+  .chooser img {
+    width: 100%;
+  }
+  .records img {
+    width: 44px;
+  }
+  .records button {
+    padding: 12px 8px;
+  }
+}

@@ -28,7 +28,7 @@ const pages = [
 ];
 const url = (p, i = "") =>
   "#" + pages[p].toLowerCase().replace(" ", "-") + (i !== "" ? "/" + i : "");
-const img = (n) => n + ".webp";
+const img = (n) => (typeof n === "string" ? n : "/" + n + ".webp");
 const slides = [
   [0, "Isle of Skye, Scotland", 3],
   [3, "Open ocean", 1],
@@ -109,12 +109,41 @@ const photos = [
       ]
     : [],
 );
-const lists = [
-  [],
-  ...[0, 2, 4].map((k) => topics.map((t) => [t[k], t[k + 1]])),
+const initial = {
+  topics,
   photos,
-  posts.map((t) => [t[1], t[3], t[2]]),
-];
+  slides,
+  posts: posts.map((p, i) => [...p, true, i, false]),
+  brand: "EarthForward",
+  headline: "Our planet.",
+  accent: "Our future.",
+  intro:
+    "Explore the world’s changing landscapes and discover practical solutions for a healthier planet.",
+  about:
+    "EarthForward connects landscapes with the people who shape them. Follow a photograph to discover what’s changing, why it matters and what you can do locally.",
+  featured: [0, 1, 2],
+};
+let lists, site;
+function load(data) {
+  site = data || initial;
+  if (data) {
+    for (const [arr, key] of [
+      [topics, "topics"],
+      [photos, "photos"],
+      [slides, "slides"],
+      [posts, "posts"],
+    ])
+      arr.splice(0, arr.length, ...data[key]);
+  }
+  lists = [
+    [],
+    ...[0, 2, 4].map((k) => topics.map((t) => [t[k], t[k + 1]])),
+    photos,
+    posts.map((t) => [t[1], t[3], t[2]]),
+  ];
+  document.title = site.brand + " — Climate & Conservation";
+}
+const link = (p, i) => url(p, p === 5 ? posts[i][6] : i);
 function swipe(change) {
   let x;
   return {
@@ -139,7 +168,7 @@ function Brand() {
         <circle cx="20" cy="20" r="17" />
         <path d="M3 21Q15 25 22 15T35 12M5 28Q18 30 26 20T37 19M11 34Q22 35 30 26L36 24M4 15Q12 18 18 10L24 4" />
       </svg>
-      EarthForward
+      {site.brand}
     </a>
   );
 }
@@ -199,19 +228,16 @@ function Hero() {
   return (
     <div className="hero" {...swipe(go)}>
       {slides.map(([n, t], j) => (
-        <img className={i === j ? "on" : ""} key={n} src={img(n)} alt={t} />
+        <img className={i === j ? "on" : ""} key={j} src={img(n)} alt={t} />
       ))}
       <div className="copy">
         <small>Climate & Conservation</small>
         <h1>
-          Our planet.
+          {site.headline}
           <br />
-          <em>Our future.</em>
+          <em>{site.accent}</em>
         </h1>
-        <p>
-          Explore the world’s changing landscapes and discover practical
-          solutions for a healthier planet.
-        </p>
+        <p>{site.intro}</p>
         <div className="row">
           <a className="pill" href={url(1)}>
             Explore Our Planet <Right />
@@ -264,30 +290,33 @@ function Cards({ p, limit, show }) {
         </div>
       )}
       <div className={"grid g" + p}>
-        {list.slice(0, limit).map(([t, n, c], i) =>
-          filter === "All" || filter === c ? (
-            <a
-              key={t}
-              className="card"
-              href={url(p, i)}
-              onClick={
-                p === 4
-                  ? (e) => {
-                      e.preventDefault();
-                      show(i);
-                    }
-                  : undefined
-              }
-            >
-              <img loading="lazy" src={img(n)} alt={t} />
-              <div>
-                {c && <small>{c}</small>}
-                {t}
-              </div>
-              <Up />
-            </a>
-          ) : null,
-        )}
+        {(limit && p < 4 ? site.featured : list.map((_, i) => i))
+          .slice(0, limit)
+          .map((i) => {
+            const [t, n, c] = list[i];
+            return filter === "All" || filter === c ? (
+              <a
+                key={i}
+                className="card"
+                href={link(p, i)}
+                onClick={
+                  p === 4
+                    ? (e) => {
+                        e.preventDefault();
+                        show(i);
+                      }
+                    : undefined
+                }
+              >
+                <img loading="lazy" src={img(n)} alt={t} />
+                <div>
+                  {c && <small>{c}</small>}
+                  {t}
+                </div>
+                <Up />
+              </a>
+            ) : null;
+          })}
       </div>
     </>
   );
@@ -417,7 +446,7 @@ function Modal({ m, show }) {
         <section>
           <input
             autoFocus
-            placeholder="Search EarthForward"
+            placeholder={"Search " + site.brand}
             onChange={(e) => set(e.target.value)}
           />
           {lists
@@ -428,7 +457,7 @@ function Modal({ m, show }) {
                     <a
                       key={p + "-" + i}
                       onClick={() => show(p === 4 ? i : null)}
-                      href={p === 4 ? undefined : url(p, i)}
+                      href={p === 4 ? undefined : link(p, i)}
                     >
                       {pages[p]} · {t} ↗
                     </a>
@@ -464,13 +493,17 @@ function Story({ p, i }) {
       <a href={url(p)}>← {pages[p]}</a>
       <h2>{title}</h2>
       <img src={img(n)} alt={title} />
-      <p>{p === 5 ? posts[i][4] : t[6]}</p>
-      {p !== 3 && <p>{t[7]}</p>}
-      {p !== 2 && (
+      <p style={{ whiteSpace: "pre-line" }}>{p === 5 ? posts[i][4] : t[6]}</p>
+      {!(p === 5 && posts[i][7]) && (
         <>
-          <h3>{t[4]}</h3>
-          <p>{t[8]}</p>
-          <b>{t[9]}</b>
+          {p !== 3 && <p>{t[7]}</p>}
+          {p !== 2 && (
+            <>
+              <h3>{t[4]}</h3>
+              <p>{t[8]}</p>
+              <b>{t[9]}</b>
+            </>
+          )}
         </>
       )}
       <p>
@@ -499,6 +532,8 @@ function App() {
       0,
       pages.findIndex((_, k) => url(k) === path),
     );
+  if (p === 5 && i !== undefined)
+    i = posts.findIndex((t) => String(t[6]) === i);
   return (
     <>
       <Header key={`header-${hash}`} p={p} show={show} />
@@ -555,11 +590,7 @@ function App() {
                 <Cards p={p} show={show} />
               ) : p === 6 ? (
                 <article>
-                  <p>
-                    EarthForward connects landscapes with the people who shape
-                    them. Follow a photograph to discover what’s changing, why
-                    it matters and what you can do locally.
-                  </p>
+                  <p>{site.about}</p>
                   <img src={img(8)} />
                   <p>
                     Our guides draw on the{" "}
@@ -589,10 +620,24 @@ function App() {
         <a href={url(4)}>Gallery</a>
         <a href={url(5)}>Blog</a>
         <a href={url(6)}>About</a>
+        <a href="/admin">Admin</a>
         <a href={url(7)}>Take Action ↗</a>
       </footer>
       {m !== null && <Modal m={m} show={show} />}
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+const root = createRoot(document.getElementById("root"));
+if (/^\/admin\/?$/.test(location.pathname)) {
+  import("./Admin").then(({ default: Admin }) =>
+    root.render(<Admin initial={initial} img={img} />),
+  );
+} else {
+  fetch("/api/content", { signal: AbortSignal.timeout(4500) })
+    .then((r) => r.json())
+    .catch(() => null)
+    .then((data) => {
+      load(data?.topics ? data : null);
+      root.render(<App />);
+    });
+}
