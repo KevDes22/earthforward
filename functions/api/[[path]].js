@@ -89,13 +89,43 @@ async function authorized(env, r) {
 }
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+// Initialize both tables on first access, including direct media requests.
+const initialized = new WeakMap();
+function ensureTables(db) {
+  if (!initialized.has(db)) {
+    initialized.set(
+      db,
+      db
+        .batch([
+          db.prepare(
+            "CREATE TABLE IF NOT EXISTS site (id INTEGER PRIMARY KEY, version INTEGER, data TEXT, activity TEXT)",
+          ),
+          db.prepare(
+            "CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, body BLOB NOT NULL, created_at INTEGER NOT NULL)",
+          ),
+        ])
+        .catch((err) => {
+          initialized.delete(db);
+          throw err;
+        }),
+    );
+  }
+  return initialized.get(db);
+}
 export async function onRequest({ request: r, env }) {
   const u = new URL(r.url),
     path = u.pathname.slice(5),
     get = r.method === "GET";
   const error = (error, status = 400) => reply({ error }, status);
   if (get && /^media\/[a-f0-9-]{36}$/.test(path)) {
-    const file = await env.MEDIA?.get(path);
+    if (env.DB) await ensureTables(env.DB);
+    const row = await env.DB?.prepare("SELECT body FROM images WHERE id=?")
+      .bind(path)
+      .first();
+    // Preserve links to previously uploaded R2 images, if any.
+    const file = row
+      ? { body: new Uint8Array(row.body) }
+      : await env.MEDIA?.get(path);
     return file
       ? new Response(file.body, {
           headers: {
@@ -117,38 +147,38 @@ export async function onRequest({ request: r, env }) {
         (env.ACCESS_TEAM && env.ACCESS_AUD && env.ADMIN_EMAIL)
       )
     )
-      return error("Setup required", 503);
+      return reply({ error: "Setup required", database: !!env.DB }, 503);
     if (!(await authorized(env, r))) return error("Sign in required", 401);
     if (!get && r.headers.get("Origin") !== u.origin)
       return error("Invalid origin", 403);
   }
   if (path === "upload") {
-    if (!env.MEDIA) return error("Connect the MEDIA bucket to upload images.");
     if (
       r.method !== "POST" ||
       r.headers.get("Content-Type") !== "image/webp" ||
-      Number(r.headers.get("content-length")) > 5000000
+      Number(r.headers.get("content-length")) > 1000000
     )
-      return error("Use WebP under 5 MB");
+      return error("Use WebP up to 1 MB");
     const buf = await r.arrayBuffer(),
       s = new TextDecoder().decode(buf.slice(0, 12));
     if (
-      buf.byteLength > 5000000 ||
+      buf.byteLength > 1000000 ||
       !s.startsWith("RIFF") ||
       !s.endsWith("WEBP")
     )
       return error("Invalid image");
     const key = "media/" + crypto.randomUUID();
-    await env.MEDIA.put(key, buf);
+    await ensureTables(env.DB);
+    await env.DB.prepare(
+      "INSERT INTO images (id,body,created_at) VALUES (?,?,?)",
+    )
+      .bind(key, buf, Date.now())
+      .run();
     return reply({ url: "/api/" + key });
   }
   if (!env.DB) return reply(null);
   const db = env.DB;
-  await db
-    .prepare(
-      "CREATE TABLE IF NOT EXISTS site (id INTEGER PRIMARY KEY, version INTEGER, data TEXT, activity TEXT)",
-    )
-    .run();
+  await ensureTables(db);
   const row = await db.prepare("SELECT * FROM site WHERE id=1").first();
   const version = row?.version || 0,
     activity = JSON.parse(row?.activity || "[]");

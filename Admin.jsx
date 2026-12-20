@@ -56,11 +56,16 @@ async function upload(file) {
   canvas.height = image.height * scale;
   canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  const blob = await new Promise((resolve) =>
-    canvas.toBlob(resolve, "image/webp", 0.85),
-  );
-  if (!blob) throw Error("Could not convert photo");
-  return (await request("upload", "POST", blob)).url;
+  for (const quality of [0.85, 0.72, 0.58, 0.42, 0.28]) {
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/webp", quality),
+    );
+    if (!blob || blob.type !== "image/webp")
+      throw Error("Could not convert photo to WebP");
+    if (blob.size <= 1000000)
+      return (await request("upload", "POST", blob)).url;
+  }
+  throw Error("Photo exceeds 1 MB after compression. Try a smaller image.");
 }
 export default function Admin({ initial, img }) {
   const [session, set] = useState(null),
