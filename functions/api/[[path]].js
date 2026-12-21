@@ -1,3 +1,4 @@
+import { posts as starterPosts } from "../../data.js";
 import { jwtVerify, createRemoteJWKSet } from "jose";
 import { z } from "zod";
 const line = z.string().trim().min(1).max(180);
@@ -98,6 +99,9 @@ function ensureTables(db) {
       db
         .batch([
           db.prepare(
+            "CREATE TABLE IF NOT EXISTS blog_views (post_id INTEGER NOT NULL, day TEXT NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(post_id,day))",
+          ),
+          db.prepare(
             "CREATE TABLE IF NOT EXISTS site (id INTEGER PRIMARY KEY, version INTEGER, data TEXT, activity TEXT)",
           ),
           db.prepare(
@@ -136,9 +140,39 @@ export async function onRequest({ request: r, env }) {
         })
       : error("Missing photo", 404);
   }
+  if (path === "views") {
+    if (
+      r.method !== "POST" ||
+      r.headers.get("Origin") !== u.origin ||
+      r.headers.get("Content-Type") !== "application/json"
+    )
+      return error("Invalid request", 403);
+    if (!env.DB) return error("Storage unavailable", 503);
+    if (Number(r.headers.get("Content-Length")) > 128)
+      return error("Invalid request");
+    const id = (await r.json().catch(() => null))?.id;
+    if (!Number.isSafeInteger(id) || id < 0) return error("Invalid article");
+    await ensureTables(env.DB);
+    // The starter posts use their original indices until the first CMS save.
+    const result = await env.DB.prepare(
+      `
+      INSERT INTO blog_views(post_id,day,views)
+      SELECT ?1,date('now'),1 WHERE
+        (NOT EXISTS (SELECT 1 FROM site WHERE id=1) AND ?1 < ?2)
+        OR EXISTS (SELECT 1 FROM site s, json_each(s.data,'$.posts') p
+          WHERE s.id=1 AND json_extract(p.value,'$[6]')=?1 AND json_extract(p.value,'$[5]')=1)
+      ON CONFLICT(post_id,day) DO UPDATE SET views=views+1
+    `,
+    )
+      .bind(id, starterPosts.length)
+      .run();
+    return result.meta.changes
+      ? new Response(null, { status: 204 })
+      : error("Article unavailable", 404);
+  }
   const pub = get && path === "content";
   if (!pub) {
-    if (!["admin", "upload"].includes(path))
+    if (!["admin", "upload", "analytics"].includes(path))
       return error("Unknown endpoint", 404);
     if (
       !env.DB ||
@@ -159,6 +193,18 @@ export async function onRequest({ request: r, env }) {
     if (!(await authorized(env, r))) return error("Sign in required", 401);
     if (!get && r.headers.get("Origin") !== u.origin)
       return error("Invalid origin", 403);
+  }
+  if (path === "analytics") {
+    if (!get) return error("Method not allowed", 405);
+    await ensureTables(env.DB);
+    const { results } = await env.DB.prepare(
+      `SELECT post_id, SUM(views) AS total,
+      SUM(CASE WHEN day=date('now') THEN views ELSE 0 END) AS today,
+      SUM(CASE WHEN day>=date('now','-6 days') THEN views ELSE 0 END) AS week,
+      SUM(CASE WHEN day>=date('now','-29 days') THEN views ELSE 0 END) AS month
+      FROM blog_views GROUP BY post_id`,
+    ).all();
+    return reply({ results });
   }
   if (path === "upload") {
     if (

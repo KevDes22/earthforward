@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
+  ChartColumn,
   LayoutDashboard,
   Newspaper,
   Images,
@@ -21,6 +22,7 @@ const tabs = [
   "Solutions",
   "Homepage",
   "Settings",
+  "Analytics",
 ];
 const icons = [
   LayoutDashboard,
@@ -30,6 +32,7 @@ const icons = [
   Leaf,
   House,
   Settings,
+  ChartColumn,
 ];
 let key = "";
 async function request(path = "admin", method = "GET", body) {
@@ -138,7 +141,7 @@ export default function Admin({ initial, img }) {
     select(n);
     search("");
     msg("");
-    open(n >= 5 ? { row: structuredClone(d) } : null);
+    open(n >= 5 && n < 7 ? { row: structuredClone(d) } : null);
     view(false);
     window.scrollTo(0, 0);
   }
@@ -354,7 +357,9 @@ export default function Admin({ initial, img }) {
             {message}
           </div>
         )}
-        {!tab ? (
+        {tab === 7 ? (
+          <Analytics posts={d.posts} demo={demo} img={img} />
+        ) : !tab ? (
           <>
             <div className="metrics">
               {[d.posts, d.photos, d.topics, d.topics].map((items, i) => (
@@ -365,6 +370,10 @@ export default function Admin({ initial, img }) {
                 </button>
               ))}
             </div>
+            <button className="soft analytics-link" onClick={() => go(7)}>
+              <ChartColumn size={18} /> View blog analytics{" "}
+              <ArrowUpRight size={17} />
+            </button>
             <h3>Recent activity</h3>
             <div className="panel">
               {activity.length ? (
@@ -554,6 +563,104 @@ export default function Admin({ initial, img }) {
           </form>
         )}
       </div>
+    </div>
+  );
+}
+
+function Analytics({ posts, demo, img }) {
+  const [stats, setStats] = useState(null),
+    [period, choose] = useState("week"),
+    [failed, fail] = useState(false),
+    [refresh, reload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    fail(false);
+    setStats(null);
+    if (demo) {
+      setStats({});
+      return;
+    }
+    request("analytics")
+      .then(({ results }) => {
+        if (active)
+          setStats(Object.fromEntries(results.map((r) => [r.post_id, r])));
+      })
+      .catch(() => {
+        if (active) fail(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refresh, demo]);
+  const rows = posts
+    .map((post) => ({ post, count: stats?.[post[6]]?.[period] ?? 0 }))
+    .sort((a, b) => b.count - a.count);
+  const sum = rows.reduce((v, r) => v + r.count, 0);
+  const max = rows[0]?.count || 1;
+  return (
+    <div className="insights">
+      <div className="tools">
+        <select
+          aria-label="Reporting period"
+          value={period}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="today">Today</option>
+          <option value="week">Last 7 days</option>
+          <option value="month">Last 30 days</option>
+          <option value="total">All time</option>
+        </select>
+        {!demo && <button onClick={() => reload((n) => n + 1)}>Refresh</button>}
+      </div>
+      <p>
+        {demo ? "Demo only. Sign in to see live counts. " : ""}One view per
+        opening after five continuous seconds in a visible tab. Dates use UTC.
+      </p>
+      {failed ? (
+        <p role="alert">Couldn’t load analytics. Refresh or sign in again.</p>
+      ) : !stats ? (
+        <p role="status">Loading views…</p>
+      ) : (
+        <>
+          <div className="summary">
+            <div>
+              Total views<strong>{sum.toLocaleString()}</strong>
+            </div>
+            <div>
+              Articles viewed
+              <strong>
+                {rows.filter((r) => r.count).length} / {rows.length}
+              </strong>
+            </div>
+          </div>
+          <h3>Views by article</h3>
+          {!sum && <p>No views recorded for this period.</p>}
+          <div className="records">
+            {rows.map(({ post, count }) => (
+              <div className="ranking" key={post[6]}>
+                <img alt="" src={img(post[3])} />
+                <div>
+                  {post[5] ? (
+                    <a
+                      href={"/#blog/" + post[6]}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {post[1]} ↗
+                    </a>
+                  ) : (
+                    post[1] + " · Draft"
+                  )}
+                  <div className="meter">
+                    <div style={{ width: (count / max) * 100 + "%" }} />
+                  </div>
+                </div>
+                <strong>{count.toLocaleString()}</strong>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

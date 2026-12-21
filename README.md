@@ -19,3 +19,9 @@ Open /admin or use Admin in the footer. Explore demo uses the starter data in me
 ### Local development
 
 Use npm run build:pages then npx wrangler pages dev dist --d1 DB --compatibility-date 2025-09-01 with a local ADMIN_KEY in .dev.vars. Plain Vite does not serve Pages Functions.
+
+## Blog analytics
+
+Open Admin → Analytics or use View blog analytics on Overview. Refresh retrieves the latest totals. Each public article opening counts once after five consecutive visible seconds. Hiding the page resets the timer. Reloading or returning to an article starts a new opening. These are client-reported views, not unique visitors or fraud-proof measurements.
+
+The existing DB binding initializes blog_views automatically. It stores a daily UTC count per stable post ID without visitor identifiers. The dashboard lists current articles, including drafts with historical counts. Deleted articles no longer appear. Totals start at deployment. The demo never reads live analytics.

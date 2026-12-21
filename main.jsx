@@ -126,6 +126,7 @@ const initial = {
 let lists, site;
 function load(data) {
   site = data || initial;
+  if (!data) posts.splice(0, posts.length, ...initial.posts);
   if (data) {
     for (const [arr, key] of [
       [topics, "topics"],
@@ -485,6 +486,45 @@ function Modal({ m, show }) {
   );
 }
 function Story({ p, i }) {
+  const articleId = p === 5 ? posts[i][6] : null;
+  effect(() => {
+    if (articleId === null) return;
+    const route = location.hash;
+    let timer,
+      counted = false;
+    function cancel() {
+      clearTimeout(timer);
+    }
+    function schedule() {
+      cancel();
+      if (counted || document.visibilityState !== "visible") return;
+      timer = setTimeout(() => {
+        if (
+          document.visibilityState !== "visible" ||
+          location.hash !== route ||
+          counted
+        )
+          return;
+        counted = true;
+        fetch("/api/views", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: articleId }),
+          keepalive: true,
+        }).catch(() => {});
+      }, 5000);
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    window.addEventListener("pagehide", cancel);
+    window.addEventListener("pageshow", schedule);
+    return () => {
+      cancel();
+      document.removeEventListener("visibilitychange", schedule);
+      window.removeEventListener("pagehide", cancel);
+      window.removeEventListener("pageshow", schedule);
+    };
+  }, [articleId]);
   let [title, n] = lists[p][i],
     j = p === 5 ? posts[i][0] : i,
     t = topics[j];
