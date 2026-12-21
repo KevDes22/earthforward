@@ -147,7 +147,15 @@ export async function onRequest({ request: r, env }) {
         (env.ACCESS_TEAM && env.ACCESS_AUD && env.ADMIN_EMAIL)
       )
     )
-      return reply({ error: "Setup required", database: !!env.DB }, 503);
+      return error(
+        "Setup required. " +
+          (!env.DB
+            ? "Connect the D1 binding DB."
+            : env.ADMIN_KEY
+              ? "The production ADMIN_KEY is too short. Replace it with a random secret of at least 32 characters and redeploy."
+              : "Add ADMIN_KEY as a production secret of at least 32 random characters and redeploy."),
+        503,
+      );
     if (!(await authorized(env, r))) return error("Sign in required", 401);
     if (!get && r.headers.get("Origin") !== u.origin)
       return error("Invalid origin", 403);

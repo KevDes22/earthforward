@@ -100,25 +100,22 @@ export default function Admin({ initial, img }) {
           <Leaf size={36} />
           <h2>EarthForward</h2>
           <strong>Administrator sign in</strong>
-          <p role="status">
-            {message === "Setup required"
-              ? "Publishing is locked. Connect Cloudflare D1 and administrator authentication to enable it."
-              : message}
-          </p>
-          {message !== "Setup required" && (
-            <>
-              <label>
-                Admin key
-                <input
-                  name="secret"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                />
-              </label>
-              <button>Sign in</button>
-            </>
-          )}
+          <p role="status">{message}</p>
+          {!message.startsWith("Setup required") &&
+            message !== "Checking access…" && (
+              <>
+                <label>
+                  Admin key
+                  <input
+                    name="secret"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                <button>Sign in</button>
+              </>
+            )}
           <button
             type="button"
             className="soft"
